@@ -1,0 +1,87 @@
+clear
+clc
+%% generate binary secret data
+num = 10;
+rand('seed',0); 
+D = round(rand(1,num)*1); %generate binary data
+
+%% 图像数据集信息(ucid.v2),格式:TIFF,total images:1338；
+I_file_path = 'C:\\College\\Thesis\\Thesis Papers\\ucid dataset\\UCID1338\\'; %test image folder 
+I_path_list = dir(strcat(I_file_path,'*.tif')); 
+img_num = length(I_path_list); %get total number of images
+
+num_UCID = zeros(1,img_num); 
+bpp_UCID = zeros(1,img_num); 
+%% image and data encryption key
+Image_key = 1;
+Data_key = 2;
+%% parameters for easy modification
+ref_x = 1; 
+ref_y = 1; 
+%% test on dataset
+for i=1:100
+    %----------------read the image----------------%
+    I_name = I_path_list(i).name; 
+    I = imread(strcat(I_file_path,I_name));%read imge
+    origin_I = double(I);
+    %
+    [encrypt_I,stego_I,emD] = Encrypt_Embed(origin_I,D,Image_key,Data_key,ref_x,ref_y);
+    num_emD = length(emD);
+    if num_emD > 0
+        %--------extract data from encrypted marked img--------%
+        [Side_Information,Refer_Value,Encrypt_exD,Map_I,sign] = Extract_Data(stego_I,num,ref_x,ref_y);
+        if sign == 1
+            %---------------data encryption----------------%
+            [exD] = Encrypt_Data(Encrypt_exD,Data_key);
+            %---------------recover image----------------%
+            [recover_I] = Recover_Image(stego_I,Image_key,Side_Information,Refer_Value,Map_I,num,ref_x,ref_y);
+            %---------------result----------------%
+            [m,n] = size(origin_I);
+            num_UCID(i) = num_emD;   
+            bpp_UCID(i) = num_emD/(m*n);
+            %---------------verify----------------%
+            check1 = isequal(emD,exD);
+            check2 = isequal(origin_I,recover_I);
+            if check1 == 1
+                disp('Extracted data is exactly the same as embedded data！')   
+            else
+                disp('Warning！Data extraction error！')
+            end
+            if check2 == 1
+                disp('Recovered image is exactly the same as original！')
+            else
+                disp('Warning！Warning! Image recovery error!！')
+            end
+            %---------------output results----------------%
+            if check1 == 1 && check2 == 1
+                bpp = bpp_UCID(i);
+                disp(['Embedding capacity equal to : ' num2str(num_emD)])
+                disp(['Embedding rate equal to : ' num2str(bpp)])
+                fprintf(['Image',num2str(i),' -------- OK','\n\n']);
+            else
+                if check1 ~= 1 && check2 == 1
+                    bpp_UCID(i) = -2; %Data extraction incorrect 
+                elseif check1 == 1 && check2 ~= 1
+                    bpp_UCID(i) = -3; %Image recovery incorrect
+                else
+                    bpp_UCID(i) = -4; %Both incorrect
+                end 
+                fprintf(['Image ',num2str(i),' -------- ERROR','\n\n']);
+            end  
+        else
+            num_UCID(i) = num_emD;
+            bpp_UCID(i) = -1; %Data embedded but cannot be fully extracted
+            disp('Cannot extract all side information!')
+            fprintf(['Image ',num2str(i),' -------- ERROR','\n\n']);
+        end
+    else
+        
+        num_UCID(i) = -1; %cannot embedd data  
+        disp('Side information exceeds embedding capacity, cannot store data!') 
+        fprintf(['Image ',num2str(i),' -------- ERROR','\n\n']);
+    end  
+end
+
+%% save
+save('num_UCID')
+save('bpp_UCID')
